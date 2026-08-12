@@ -1,0 +1,591 @@
+TicketGo backend analysis for frontend work
+==========================================
+
+Backend location
+----------------
+- Main app: server/app.py
+- Database helper: server/database.py
+- SQLite database: server/ticketgo.db
+- Python dependency list: server/requirements.txt
+
+Run target
+----------
+From the project root:
+
+  cd server
+  flask --app app run --debug
+
+Or:
+
+  cd server
+  python app.py
+
+Current backend style
+---------------------
+This is currently a server-rendered Flask backend. Most routes return HTML using
+render_template(...). It is not yet a JSON REST API. A frontend can still use
+these routes by submitting normal HTML forms and following redirects, but a
+React/Vue/mobile frontend would need JSON API routes added.
+
+Important structure note
+------------------------
+After moving the backend into server/, Flask will look for:
+
+  server/templates/
+  server/static/
+
+The app currently calls templates like index.html, login.html, dashboard.html,
+etc. It also references static files with url_for("static", filename=...).
+
+There is one mismatch in app.py:
+
+  save_image_upload() saves uploads to server/Static/images/...
+
+But Flask's default static folder is server/static. For frontend/static assets,
+prefer using lowercase:
+
+  server/static/images/buses/
+  server/static/images/routes/
+
+If uploaded images should be visible through url_for("static", ...), change
+"Static" to "static" in save_image_upload().
+
+Authentication/session behavior
+-------------------------------
+- User login sets Flask session keys:
+  - user_id
+  - fullname
+  - email
+- Admin login sets:
+  - admin_authenticated = True
+  - admin_email
+- Logout clears the whole session.
+- Protected user pages redirect to /login when user_id is missing.
+- Protected admin pages redirect to /admin/login, which currently redirects to /login.
+- Passwords are stored and checked as plain text in the current code. This is not safe
+  for production.
+
+Built-in admin credentials
+--------------------------
+- Email: admin@gmail.com
+- Password: password123
+
+Core public/user routes
+-----------------------
+GET /
+- Renders: index.html
+- Provides:
+  - featured_departures
+  - popular_routes
+  - home_cities
+  - route_stats
+
+GET/POST /register
+- Renders: register.html on GET
+- POST form fields:
+  - fullname
+  - email
+  - password
+  - confirm_password
+- Success: redirects to /login
+- Errors:
+  - 400 "Passwords do not match!"
+  - 400 "Email already exists!"
+
+GET/POST /login
+- Renders: login.html on GET
+- POST form fields:
+  - email
+  - password
+- User success: redirects to /dashboard
+- Admin success: redirects to /admin/dashboard
+- Invalid user login: renders login.html with error
+
+GET /logout
+- Clears session
+- Redirects to /
+
+GET /dashboard
+- Login required
+- Renders: dashboard.html
+- Provides:
+  - user
+  - bookings
+  - stats: total, upcoming, completed
+
+GET /search
+- Renders: search.html
+- Search form should submit to /results with query params below.
+
+GET /results
+- Query params:
+  - from
+  - to
+  - date
+  - passengers
+  - pickup
+  - drop
+- Renders: results.html
+- Provides:
+  - buses
+  - route_groups
+  - fallback_used
+  - searched_date
+  - searched_from
+  - searched_to
+  - passenger_count
+  - pickup
+  - drop
+
+GET /seat
+- Login required
+- Query params:
+  - bus_id
+  - selected_seats optional
+  - passengers optional
+  - pickup optional
+  - drop optional
+- Renders: seat.html
+- Provides:
+  - bus
+  - selected_seats
+  - booked_seats
+  - passenger_count
+  - pickup
+  - drop
+
+GET /passenger
+- Login required
+- Query params:
+  - bus_id
+  - selected_seats, comma-separated seat names such as A1,A2
+  - passengers optional
+  - pickup optional
+  - drop optional
+- Renders: passenger.html
+- Provides:
+  - bus
+  - selected_seats as list
+  - passenger prefilled from logged-in user
+  - total_amount
+  - passenger_count
+  - pickup
+  - drop
+
+POST /payment
+- Login required
+- Form fields:
+  - bus_id
+  - selected_seats, comma-separated
+  - fullname
+  - phone
+  - email
+  - gender
+  - age
+  - citizenship
+  - request
+  - pickup
+  - drop
+- Stores booking_draft in session.
+- Renders: payment.html
+- Provides:
+  - bus
+  - selected_seats
+  - passenger
+  - total_amount
+  - pickup
+  - drop
+
+POST /confirmation
+- Login required
+- Requires booking_draft already in the session from /payment.
+- Form fields:
+  - payment, default Card
+- Creates a booking.
+- Updates booking_code to TG000001 style.
+- Decrements bus available_seats by selected seat count.
+- Clears booking_draft from session.
+- Redirects to /confirmation/<booking_id>.
+
+GET /confirmation/<booking_id>
+- Login required
+- Renders: confirmation.html
+- Only allows the logged-in user to view their own booking.
+
+GET /download-ticket/<booking_id>
+- Login required
+- Returns a generated PDF ticket.
+- Only allows the logged-in user to download their own booking.
+
+GET /bookings
+- Login required
+- Redirects to /my_bookings.
+
+GET /mybookings
+GET /my_bookings
+- Login required
+- Renders: mybookings.html
+- Provides:
+  - bookings
+  - user
+
+GET/POST /profile
+- Login required
+- GET renders: profile.html
+- POST form fields:
+  - fullname
+  - email
+  - phone
+  - gender
+  - age
+  - address
+- Updates users table and session fullname/email.
+- Redirects back to /profile.
+
+GET /routes
+- Renders: routes.html
+- Provides:
+  - route_cards
+  - user
+
+GET /about
+- Renders: about.html
+
+GET /contact
+- Renders: contact.html
+
+Admin routes
+------------
+GET /admin
+- If admin authenticated: redirects to /admin/dashboard
+- Otherwise redirects to /login
+
+GET/POST /admin/login
+- Currently redirects to /login.
+- Admin login actually happens through /login using the hardcoded admin credentials.
+
+GET /admin/logout
+- Clears session.
+- Redirects to /admin/login.
+
+GET /admin/dashboard
+- Admin required.
+- Renders: admin.html
+- Provides:
+  - metrics
+  - recent_bookings
+  - recent_users
+  - recent_buses
+  - top_routes
+  - status_counts
+  - gender_counts
+  - admin_email
+
+GET/POST /admin/users
+- Admin required.
+- GET query params:
+  - edit, optional user id
+- POST form fields for create/update:
+  - action=save, default
+  - user_id, optional for update
+  - fullname
+  - email
+  - password, required only for new user
+  - phone
+  - gender
+  - age
+  - address
+- POST form fields for delete:
+  - action=delete
+  - user_id
+- Delete is blocked if the user has bookings.
+- Renders: admin_manage_users.html.
+
+GET/POST /admin/buses
+- Admin required.
+- GET query params:
+  - edit, optional bus id
+- POST form fields for create/update:
+  - action=save, default
+  - bus_id, optional for update
+  - from_city
+  - to_city
+  - travel_date
+  - bus_name
+  - departure_time
+  - arrival_time
+  - price, integer
+  - available_seats, integer
+  - image, file upload optional
+- POST form fields for delete:
+  - action=delete
+  - bus_id
+- Delete is blocked if the bus has bookings.
+- Renders: admin_manage_buses.html.
+
+GET/POST /admin/bookings
+- Admin required.
+- GET query params:
+  - status, optional filter. Expected values: Confirmed, Completed, Pending, Cancelled
+- POST form fields for status change:
+  - action=status
+  - booking_id
+  - status
+- POST form fields for delete:
+  - action=delete
+  - booking_id
+- Seat counts are reconciled when status changes from/to Confirmed.
+- Renders: admin_manage_bookings.html.
+
+GET/POST /admin/routes
+- Admin required.
+- GET query params:
+  - edit, optional route id
+- POST form fields for create/update:
+  - action=save, default
+  - route_id, optional for update
+  - from_city
+  - to_city
+  - base_price, optional integer
+  - image, file upload optional
+- POST form fields for delete:
+  - action=delete
+  - route_id
+- Delete is blocked if scheduled buses still exist for that route.
+- Renders: admin_manage_routes.html.
+
+Database tables used by frontend screens
+----------------------------------------
+users
+- id
+- fullname
+- email
+- password
+- phone
+- gender
+- age
+- address
+
+buses
+- id
+- from_city
+- to_city
+- travel_date
+- bus_name
+- departure_time
+- arrival_time
+- price
+- available_seats
+- pickup_point
+- drop_point
+- image
+
+bookings
+- id
+- booking_code
+- user_id
+- bus_id
+- passenger_name
+- phone
+- email
+- gender
+- age
+- citizenship
+- special_request
+- seats, comma-separated seat names
+- payment_method
+- total_amount
+- status: Confirmed, Completed, Pending, Cancelled
+- created_at
+- pickup_point
+- drop_point
+
+routes
+- id
+- from_city
+- to_city
+- base_price
+- image
+
+Shared template/global data
+---------------------------
+Every rendered template gets these values from the context processor:
+- user
+- route_cities
+- popular_routes
+- pickup_points_by_city
+- drop_points_by_city
+- pickup_points_json
+- drop_points_json
+- amenity_icons
+
+Pickup points by city
+---------------------
+Kathmandu: Kalanki, Gongabu, Sorhakhutte, Baneshwor, Balaju, Koteshwor, Old Bus Park
+Pokhara: Tourist Bus Park, Lakeside, Prithvi Chowk, Baglung Bus Park
+Chitwan: Bharatpur Bus Park, Sauraha, Tandi
+Butwal: Butwal Bus Park, Sukh Nagar, Golpark
+Dharan: Dharan Bus Park, Dharan Chowk
+Biratnagar: Biratnagar Bus Park, Chowk Bazar
+Nepalgunj: Nepalgunj Bus Park, Kohalpur Bazar
+Janakpur: Janakpur Bus Park, Janaki Mandir
+Lumbini: Lumbini Bus Park, Bhairahawa Bus Park
+
+Drop points by city
+-------------------
+Kathmandu: Baneshwor, Balaju, Old Bus Park, Kalanki
+Pokhara: Tourist Bus Park, Lakeside, Prithvi Chowk
+Chitwan: Bharatpur Bus Park, Sauraha
+Butwal: Butwal Bus Park, Sukh Nagar
+Dharan: Dharan Bus Park, Dharan Chowk
+Biratnagar: Biratnagar Bus Park, Chowk Bazar
+Nepalgunj: Nepalgunj Bus Park
+Janakpur: Janakpur Bus Park, Janaki Mandir
+Lumbini: Lumbini Bus Park, Bhairahawa Bus Park
+
+Frontend flow
+-------------
+1. Search:
+   GET /search -> user enters from, to, date, passengers, pickup, drop.
+
+2. Results:
+   GET /results?from=Kathmandu&to=Pokhara&date=2026-08-12&passengers=2&pickup=Kalanki&drop=Lakeside
+
+3. Seat selection:
+   GET /seat?bus_id=1&passengers=2&pickup=Kalanki&drop=Lakeside
+
+4. Passenger details:
+   GET /passenger?bus_id=1&selected_seats=A1,A2&passengers=2&pickup=Kalanki&drop=Lakeside
+
+5. Payment review:
+   POST /payment with passenger fields and selected_seats.
+
+6. Confirmation:
+   POST /confirmation with payment method.
+
+7. Ticket:
+   GET /download-ticket/<booking_id>
+
+Frontend requirements if keeping server-rendered Flask
+------------------------------------------------------
+- Put HTML templates in server/templates/.
+- Put CSS, JS, images in server/static/.
+- Forms must use the exact field names listed above.
+- Use normal browser redirects after form submissions.
+- Use same-origin cookies for Flask session.
+
+Frontend requirements if building separate React/Vue/mobile frontend
+--------------------------------------------------------------------
+The current backend needs JSON endpoints added. Recommended API endpoints:
+
+- POST /api/register
+- POST /api/login
+- POST /api/logout
+- GET /api/me
+- GET /api/routes
+- GET /api/buses/search?from=&to=&date=&passengers=
+- GET /api/buses/<id>
+- GET /api/buses/<id>/booked-seats
+- POST /api/bookings/draft or POST /api/bookings
+- GET /api/bookings
+- GET /api/bookings/<id>
+- GET /api/bookings/<id>/ticket
+- PATCH /api/profile
+- Admin:
+  - GET /api/admin/dashboard
+  - CRUD /api/admin/users
+  - CRUD /api/admin/buses
+  - CRUD /api/admin/routes
+  - GET/PATCH/DELETE /api/admin/bookings
+
+Recommended JSON shapes for a separate frontend
+-----------------------------------------------
+Login request:
+
+  {
+    "email": "user@example.com",
+    "password": "password123"
+  }
+
+Login response:
+
+  {
+    "user": {
+      "id": 1,
+      "fullname": "User Name",
+      "email": "user@example.com"
+    },
+    "is_admin": false
+  }
+
+Bus search response:
+
+  {
+    "buses": [
+      {
+        "id": 1,
+        "from_city": "Kathmandu",
+        "to_city": "Pokhara",
+        "travel_date": "2026-08-12",
+        "bus_name": "VIP Deluxe",
+        "departure_time": "07:00",
+        "arrival_time": "14:00",
+        "price": 1200,
+        "available_seats": 20,
+        "image_url": "/static/images/buses/vip.jpg",
+        "bus_type": "VIP",
+        "amenities": ["WiFi", "AC", "Charging Port", "TV", "Water Bottle"]
+      }
+    ]
+  }
+
+Create booking request:
+
+  {
+    "bus_id": 1,
+    "selected_seats": ["A1", "A2"],
+    "passenger": {
+      "fullname": "User Name",
+      "phone": "9800000000",
+      "email": "user@example.com",
+      "gender": "Female",
+      "age": 25,
+      "citizenship": "123456",
+      "request": ""
+    },
+    "pickup_point": "Kalanki",
+    "drop_point": "Lakeside",
+    "payment_method": "Card"
+  }
+
+Create booking response:
+
+  {
+    "booking": {
+      "id": 1,
+      "booking_code": "TG000001",
+      "status": "Confirmed",
+      "total_amount": 2400
+    }
+  }
+
+Issues to fix before serious frontend integration
+-------------------------------------------------
+1. app.py does not create the buses table, but many routes require it.
+   The database currently works only if ticketgo.db already has a buses table.
+
+2. The app is server-rendered, so JSON API endpoints are missing.
+
+3. Plain-text passwords should be replaced with password hashing.
+
+4. Upload path uses Static while Flask static URL uses static.
+
+5. There is no CSRF protection for forms.
+
+6. Booking confirmation checks available_seats but does not re-check individual selected
+   seat names against already confirmed bookings at insert time.
+
+7. API/frontend error handling is inconsistent: some errors return plain text,
+   some render templates, some redirect, and some abort with 404.
+
+8. requirements.txt only lists Flask. If more packages are added later, update it.
