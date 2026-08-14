@@ -1,1 +1,2 @@
-in / hero nsection i need a video background and upside the all the content should be there and  the animation si little be fast make it shower 
+in profile  gender should have drop down and age shoukdl have number input only 
+in home page  hero section when  we click the search bus then fill  the  from the buse is not working

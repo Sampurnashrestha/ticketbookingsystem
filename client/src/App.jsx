@@ -14,12 +14,19 @@ import RoutesPage from "./pages/RoutesPage.jsx";
 
 const publicPaths = ["/", "/routes", "/buses", "/about", "/contact", "/login", "/signup", "/profile"];
 
+function currentLocation() {
+  return {
+    pathname: window.location.pathname,
+    search: window.location.search,
+  };
+}
+
 export default function App() {
-  const [path, setPath] = useState(window.location.pathname);
+  const [location, setLocation] = useState(currentLocation);
   const [auth, setAuth] = useState({ user: null, is_admin: false, admin_email: null });
 
   useEffect(() => {
-    const onPop = () => setPath(window.location.pathname);
+    const onPop = () => setLocation(currentLocation());
     window.addEventListener("popstate", onPop);
     api.get("/me").then(({ data }) => setAuth(data)).catch(() => {});
     return () => window.removeEventListener("popstate", onPop);
@@ -27,7 +34,7 @@ export default function App() {
 
   const navigate = (nextPath) => {
     window.history.pushState({}, "", nextPath);
-    setPath(window.location.pathname);
+    setLocation(currentLocation());
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -43,7 +50,7 @@ export default function App() {
     navigate("/");
   };
 
-  const isAdminPage = path.startsWith("/admin");
+  const isAdminPage = location.pathname.startsWith("/admin");
 
   return (
     <div className="min-h-screen bg-[#f6f7fb] text-slate-950">
@@ -51,7 +58,7 @@ export default function App() {
         <AdminApp auth={auth} refreshAuth={refreshAuth} navigate={navigate} logout={logout} />
       ) : (
         <PublicApp
-          path={path}
+          location={location}
           auth={auth}
           navigate={navigate}
           refreshAuth={refreshAuth}
@@ -62,13 +69,16 @@ export default function App() {
   );
 }
 
-function PublicApp({ path, auth, navigate, refreshAuth, logout }) {
+function PublicApp({ location, auth, navigate, refreshAuth, logout }) {
+  const path = location.pathname;
+  const routeKey = `${location.pathname}${location.search}`;
+
   return (
     <>
       <Navbar auth={auth} navigate={navigate} logout={logout} />
       <AnimatePresence mode="wait">
         <motion.main
-          key={path}
+          key={routeKey}
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -8 }}

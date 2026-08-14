@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import EmptyState from "../components/EmptyState.jsx";
-import { Field } from "../components/FormControls.jsx";
+import { Field, Select } from "../components/FormControls.jsx";
 import PageShell from "../components/PageShell.jsx";
 import Status from "../components/Status.jsx";
 import { labelize } from "../utils/format";
@@ -38,9 +38,17 @@ export default function ProfilePage({ auth, navigate, refreshAuth }) {
         <div className="rounded-lg border border-slate-200 bg-white p-5">
           <h2 className="mb-4 text-xl font-black">Passenger details</h2>
           <div className="grid gap-3">
-            {["fullname", "email", "phone", "gender", "age", "address"].map((key) => (
+            {["fullname", "email", "phone"].map((key) => (
               <Field key={key} label={labelize(key)} value={profile[key] || ""} onChange={(value) => setProfile({ ...profile, [key]: value })} />
             ))}
+            <Select label="Gender" value={profile.gender || ""} onChange={(value) => setProfile({ ...profile, gender: value })} options={["", "Male", "Female", "Other"]} />
+            <Field
+              label="Age"
+              type="number"
+              value={profile.age || ""}
+              onChange={(value) => setProfile({ ...profile, age: value.replace(/\D/g, "") })}
+            />
+            <Field label="Address" value={profile.address || ""} onChange={(value) => setProfile({ ...profile, address: value })} />
             <button onClick={save} className="rounded-lg bg-blue-600 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/20 hover:bg-blue-700">Save profile</button>
           </div>
         </div>
